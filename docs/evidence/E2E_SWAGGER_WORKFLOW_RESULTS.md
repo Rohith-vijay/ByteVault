@@ -1,8 +1,8 @@
 # E2E Swagger Workflow — Execution Results
 
-- Executed: 2026-11-28T14:58:59.725Z
+- Executed: 2026-11-28T18:54:25.912Z
 - Gateway: `http://localhost:8080` (every call goes through the gateway, as Swagger UI does)
-- Run id: `mx0jcms5`
+- Run id: `mx0rrckk`
 - **Result: 76/76 checks passed**
 
 
@@ -69,7 +69,7 @@
 | PASS | Unapproved vendor cannot create product -> 403 | POST | `/api/v1/products/vendor` | 400/403 | 403 |  |
 | PASS | Login ADMIN (seeded) | POST | `/api/v1/auth/login` | 200 | 200 |  |
 | PASS | ADMIN lists pending vendors | GET | `/api/v1/admin/vendors/pending` | 200 | 200 |  |
-| PASS | ADMIN approves vendor (path id = vendor PROFILE id) | POST | `/api/v1/admin/vendors/edd9d14a-8615-40bd-882f-0d4ec9163e02/approve` | 200 | 200 |  |
+| PASS | ADMIN approves vendor (path id = vendor PROFILE id) | POST | `/api/v1/admin/vendors/e28a85ab-694d-4112-b8d5-5ed430c73810/approve` | 200 | 200 |  |
 
 ## 5. Product & category CRUD (product-service)
 
@@ -78,9 +78,9 @@
 | PASS | ADMIN creates category | POST | `/api/v1/categories` | 200/201 | 201 |  |
 | PASS | VENDOR creates DIGITAL product (?publish=true) -> 201 | POST | `/api/v1/products/vendor` | 201 | 201 |  |
 | PASS | Product validation: missing price -> 400 | POST | `/api/v1/products/vendor` | 400 | 400 |  |
-| PASS | VENDOR updates product (PUT) | PUT | `/api/v1/products/vendor/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 200 | 200 |  |
-| PASS | ADMIN uploads digital asset (multipart) | POST | `/api/v1/products/cbcf1ba1-685f-4471-a80b-46f92a059ad0/assets` | 200 | 200 |  |
-| PASS | Product visible in public catalog | GET | `/api/v1/products/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 200 | 200 |  |
+| PASS | VENDOR updates product (PUT) | PUT | `/api/v1/products/vendor/cc12e000-6790-4e03-86d0-1a1878d60585` | 200 | 200 |  |
+| PASS | ADMIN uploads digital asset (multipart) | POST | `/api/v1/products/cc12e000-6790-4e03-86d0-1a1878d60585/assets` | 200 | 200 |  |
+| PASS | Product visible in public catalog | GET | `/api/v1/products/cc12e000-6790-4e03-86d0-1a1878d60585` | 200 | 200 |  |
 | PASS | VENDOR lists own products | GET | `/api/v1/products/vendor/my-products` | 200 | 200 |  |
 
 ## 6. Cart (cart-service)
@@ -88,9 +88,9 @@
 | Result | Check | Method | Path | Expected | Actual | Note |
 |---|---|---|---|---|---|---|
 | PASS | Add product to cart | POST | `/api/v1/cart/items` | 200 | 200 |  |
-| PASS | Digital qty > 1 rejected -> 400 | PUT | `/api/v1/cart/items/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 400 | 400 |  |
+| PASS | Digital qty > 1 rejected -> 400 | PUT | `/api/v1/cart/items/cc12e000-6790-4e03-86d0-1a1878d60585` | 400 | 400 |  |
 | PASS | Get cart | GET | `/api/v1/cart` | 200 | 200 |  |
-| PASS | Remove item (DELETE) | DELETE | `/api/v1/cart/items/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 200 | 200 |  |
+| PASS | Remove item (DELETE) | DELETE | `/api/v1/cart/items/cc12e000-6790-4e03-86d0-1a1878d60585` | 200 | 200 |  |
 | PASS | Re-add item for checkout | POST | `/api/v1/cart/items` | 200 | 200 |  |
 
 ## 7. Order (order-service)
@@ -99,9 +99,9 @@
 |---|---|---|---|---|---|---|
 | PASS | Create order (server-side pricing) | POST | `/api/v1/orders` | 200 | 200 |  |
 | PASS | Order validation: empty items -> 400 | POST | `/api/v1/orders` | 400 | 400 |  |
-| PASS | Get order by id (owner) | GET | `/api/v1/orders/ade29a68-460a-4163-8091-17656704e0d2` | 200 | 200 |  |
+| PASS | Get order by id (owner) | GET | `/api/v1/orders/27ed9ed5-b2fa-4c92-a5cd-95de70f84ea4` | 200 | 200 |  |
 | PASS | Malformed UUID path -> 400 | GET | `/api/v1/orders/not-a-uuid` | 400 | 400 |  |
-| PASS | Another user reads this order -> denied | GET | `/api/v1/orders/ade29a68-460a-4163-8091-17656704e0d2` | 403/404 | 403 |  |
+| PASS | Another user reads this order -> denied | GET | `/api/v1/orders/27ed9ed5-b2fa-4c92-a5cd-95de70f84ea4` | 403/404 | 403 |  |
 
 ## 8. Payment (payment-service, Razorpay sandbox)
 
@@ -111,7 +111,7 @@
 | PASS | Create Razorpay order for order total | POST | `/api/v1/payments/create-order` | 200 | 200 |  |
 | PASS | Verify payment (sandbox signature) | POST | `/api/v1/payments/verify` | 200 | 200 |  |
 | PASS | Verify again is idempotent | POST | `/api/v1/payments/verify` | 200 | 200 |  |
-| PASS | Order transitioned to PAID (payment -> order sync) | GET | `/api/v1/orders/ade29a68-460a-4163-8091-17656704e0d2` | PAID | PAID |  |
+| PASS | Order transitioned to PAID (payment -> order sync) | GET | `/api/v1/orders/27ed9ed5-b2fa-4c92-a5cd-95de70f84ea4` | PAID | PAID |  |
 | PASS | Customer payment history | GET | `/api/v1/payments/my-transactions` | 200 | 200 |  |
 
 ## 9. Fulfillment, entitlement & secure download
@@ -119,10 +119,10 @@
 | Result | Check | Method | Path | Expected | Actual | Note |
 |---|---|---|---|---|---|---|
 | PASS | Entitlement granted via outbox event | GET | `/api/v1/entitlements` | ACTIVE | ACTIVE |  |
-| PASS | Get signed download URL (entitlement-checked) | GET | `/api/v1/downloads/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 200 | 200 |  |
+| PASS | Get signed download URL (entitlement-checked) | GET | `/api/v1/downloads/cc12e000-6790-4e03-86d0-1a1878d60585` | 200 | 200 |  |
 | PASS | Download file with valid HMAC signature | GET | `/api/v1/products/assets/download` | 200 | 200 |  |
 | PASS | Tampered signature rejected | GET | `/api/v1/products/assets/download` | 400/401/403 | 403 |  |
-| PASS | Non-buyer cannot get download URL | GET | `/api/v1/downloads/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 403/404 | 403 |  |
+| PASS | Non-buyer cannot get download URL | GET | `/api/v1/downloads/cc12e000-6790-4e03-86d0-1a1878d60585` | 403/404 | 403 |  |
 
 ## 10. Vendor earnings (90/10 ledger)
 
@@ -140,14 +140,14 @@
 | PASS | ADMIN lists all payments | GET | `/api/v1/payments/admin/all` | 200 | 200 |  |
 | PASS | CUSTOMER cannot refund -> 403 | POST | `/api/v1/payments/refund` | 403 | 403 |  |
 | PASS | ADMIN full refund | POST | `/api/v1/payments/refund` | 200 | 200 |  |
-| PASS | Entitlement revoked after refund (download denied) | GET | `/api/v1/downloads/cbcf1ba1-685f-4471-a80b-46f92a059ad0` | 403/404 | denied |  |
-| PASS | Order no longer PAID after refund | GET | `/api/v1/orders/ade29a68-460a-4163-8091-17656704e0d2` | 200 | 200 |  |
+| PASS | Entitlement revoked after refund (download denied) | GET | `/api/v1/downloads/cc12e000-6790-4e03-86d0-1a1878d60585` | 403/404 | denied |  |
+| PASS | Order no longer PAID after refund | GET | `/api/v1/orders/27ed9ed5-b2fa-4c92-a5cd-95de70f84ea4` | 200 | 200 |  |
 
 ## 12. Error handling & logout
 
 | Result | Check | Method | Path | Expected | Actual | Note |
 |---|---|---|---|---|---|---|
 | PASS | Malformed JSON body -> 400 | POST | `/api/v1/orders` | 400 | 400 |  |
-| PASS | Unsupported HTTP method -> 405 | DELETE | `/api/v1/orders/ade29a68-460a-4163-8091-17656704e0d2` | 405 | 405 |  |
+| PASS | Unsupported HTTP method -> 405 | DELETE | `/api/v1/orders/27ed9ed5-b2fa-4c92-a5cd-95de70f84ea4` | 405 | 405 |  |
 | PASS | Unknown product id -> 404 | GET | `/api/v1/products/11111111-2222-3333-4444-555555555555` | 404 | 404 |  |
 | PASS | Logout | POST | `/api/v1/auth/logout` | 200 | 200 |  |

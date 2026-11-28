@@ -36,6 +36,11 @@ public class MinioStorageService implements StorageService {
     @Value("${app.storage.local-fallback-dir:temp-assets}")
     private String fallbackDir;
 
+    // Base URL put in front of signed download links. Empty = a relative link (/api/v1/...), which is what the
+    // Docker/cloud deployment uses because the frontend and the gateway share one public origin behind nginx.
+    @Value("${app.public-base-url:${PUBLIC_BASE_URL:http://localhost:8080}}")
+    private String publicBaseUrl;
+
     @Value("${app.storage.signing-secret:${jwt.secret:ByteVaultSecureAssetSigningDefaultSecretKey1234567890}}")
     private String signingSecret;
 
@@ -175,7 +180,7 @@ public class MinioStorageService implements StorageService {
         log.info("[MinioStorageService] Generating signed URL for key: {}", key);
         long expiresAt = System.currentTimeMillis() + ((long) expiry * 60 * 1000);
         String signature = computeHmacSha256(key + ":" + expiresAt, signingSecret);
-        return "http://localhost:8080/api/v1/products/assets/download?key=" + key + "&expires=" + expiresAt + "&signature=" + signature;
+        return (publicBaseUrl == null ? "" : publicBaseUrl) + "/api/v1/products/assets/download?key=" + key + "&expires=" + expiresAt + "&signature=" + signature;
     }
 
     @Override

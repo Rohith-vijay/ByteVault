@@ -9,7 +9,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(scanBasePackages = "com.bytevault")
 @EnableDiscoveryClient
-@EnableFeignClients
+// Feign only scans the annotated class's package by default; the shared NotificationClient lives in common-library,
+// so without listing it order-service never had a notification client and no order-confirmation email was sent.
+@EnableFeignClients(basePackages = {"com.bytevault.order.client", "com.bytevault.common.client"})
 @EnableScheduling
 public class OrderApplication {
     public static void main(String[] args) {

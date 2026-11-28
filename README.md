@@ -1,4 +1,6 @@
-# ByteVault Media — Cloud-Native Digital Commerce Platform (Review 2)
+# ByteVault Media — Cloud-Native Digital Commerce Platform
+
+![CI](https://github.com/Rohith-vijay/SRProductManager/actions/workflows/ci.yml/badge.svg)
 
 ByteVault Media is an enterprise cloud-native microservices platform engineered for secure digital asset commerce. It features Domain-Driven Design (DDD), database-per-service isolation in PostgreSQL, synchronous OpenFeign communication with the Transactional Outbox Pattern, multi-vendor 90/10 royalty accounting, and pre-signed HMAC-SHA256 binary asset download streaming.
 
@@ -78,6 +80,53 @@ Get-Process -Name java | Stop-Process -Force
 
 ---
 
+## 3a. Run with Docker (one command)
+
+Needs Docker Desktop (or Docker Engine with Compose v2). Stop the local Maven stack first, because it uses the same ports.
+
+```powershell
+Copy-Item .env.example .env   # set DB_PASSWORD, JWT_SECRET, GATEWAY_SECRET
+docker compose up -d --build
+```
+
+| URL | What |
+| :--- | :--- |
+| http://localhost | React storefront (nginx; `/api` is proxied to the gateway) |
+| http://localhost/swagger-ui.html | Swagger UI for all 7 services |
+| http://localhost:8761 | Eureka dashboard (9 instances, PRODUCT-SERVICE x2) |
+
+The stack is 12 containers: Postgres (6 databases), Eureka, the gateway, 7 services (product x2) and the nginx frontend. Only ports 80 and 8761 are published.
+- Stop it with `docker compose down`.
+- Add `-v` to also wipe the data.
+
+## 3b. Deploy to AWS (Terraform)
+
+`infra/terraform/aws` creates the following, then builds and starts the same Compose stack:
+- an EC2 host (t3.large, Ubuntu 24.04)
+- a security group (80 and 8761, plus optional SSH)
+- an Elastic IP
+- generated secrets
+
+```powershell
+cd infra/terraform/aws
+terraform init
+terraform apply      # outputs app_url, swagger_url, eureka_url
+```
+
+- The first boot takes about 10–15 minutes.
+- Run `terraform destroy` when done, to stop billing.
+- See [docs/REVIEW_3_READINESS.md](docs/REVIEW_3_READINESS.md) for details.
+
+## 3c. Continuous Integration
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+- the Maven test suite
+- the frontend production build
+- `docker compose build`
+- `terraform fmt -check` and `terraform validate`
+
+---
+
 ## 4. Port Directory & Key URLs
 
 | Service Name | Port | Database | Documentation & Management URLs |
@@ -118,7 +167,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/seed-demo.ps1
 ## 6. Automated Testing & Verification Commands
 
 ```powershell
-# 1. Run full Maven clean build and unit/integration tests (295 tests, 0 failures)
+# 1. Run full Maven clean build and unit/integration tests (343 tests, 0 failures)
 mvn clean test
 
 # 2. Run automated 11-step verification suite through Gateway

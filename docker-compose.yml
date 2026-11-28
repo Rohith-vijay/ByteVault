@@ -1,0 +1,193 @@
+# =============================================================================
+# ByteVault Media - full stack in Docker
+#   cp .env.example .env   (set DB_PASSWORD, JWT_SECRET, GATEWAY_SECRET)
+#   docker compose up -d --build
+#   App + Swagger:  http://<host>/            http://<host>/swagger-ui.html
+#   Eureka:         http://<host>:8761
+# Only nginx (80) and Eureka (8761) are published by default. Postgres, the gateway
+# and every service stay on the private "bytevault" network.
+# =============================================================================
+name: bytevault
+
+x-service: &service
+  build:
+    context: ./backend
+  restart: unless-stopped
+  mem_limit: 512m
+  networks: [bytevault]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    discovery-server:
+      condition: service_healthy
+
+x-common-env: &common-env
+  EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+  EUREKA_HOST: discovery-server
+  EUREKA_PREFER_IP: "false"
+  GATEWAY_SECRET: ${GATEWAY_SECRET:?set GATEWAY_SECRET in .env}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  DB_USER: postgres
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+  FRONTEND_URL: ${PUBLIC_URL:-http://localhost}
+
+x-product-env: &product-env
+  <<: *common-env
+  DB_URL: jdbc:postgresql://postgres:5432/product_db
+  LOCAL_STORAGE_DIR: /data/assets
+  PUBLIC_BASE_URL: ""   # relative signed download links (same origin through nginx)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [bytevault]
+
+  discovery-server:
+    build:
+      context: ./backend
+      args: { SERVICE: discovery-server }
+    image: bytevault/discovery-server
+    restart: unless-stopped
+    mem_limit: 384m
+    ports:
+      - "${EUREKA_PUBLIC_PORT:-8761}:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/eureka/apps >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [bytevault]
+
+  api-gateway:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: api-gateway } }
+    image: bytevault/api-gateway
+    depends_on:
+      discovery-server: { condition: service_healthy }
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+      # Trust X-Forwarded-For from nginx so rate limiting and logs see the real client IP.
+      # Safe because the gateway port is bound to 127.0.0.1 and only nginx reaches it.
+      SERVER_FORWARDHEADERSSTRATEGY: native
+    ports:
+      - "${GATEWAY_PUBLIC_PORT:-127.0.0.1:8080}:8080"
+
+  identity-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: identity-service } }
+    image: bytevault/identity-service
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: identity-service
+      DB_URL: jdbc:postgresql://postgres:5432/identity_db
+
+  product-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: product-service } }
+    image: bytevault/product-service
+    environment:
+      <<: *product-env
+      EUREKA_INSTANCE_HOSTNAME: product-service
+    volumes:
+      - assets:/data/assets
+
+  # Second replica: Eureka lists PRODUCT-SERVICE x2 and the gateway load-balances between them.
+  product-service-2:
+    <<: *service
+    image: bytevault/product-service
+    build: { context: ./backend, args: { SERVICE: product-service } }
+    environment:
+      <<: *product-env
+      EUREKA_INSTANCE_HOSTNAME: product-service-2
+    volumes:
+      - assets:/data/assets
+
+  cart-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: cart-service } }
+    image: bytevault/cart-service
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: cart-service
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      CART_DB_NAME: cart_db
+      CART_DB_USER: postgres
+
+  order-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: order-service } }
+    image: bytevault/order-service
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: order-service
+      DB_URL: jdbc:postgresql://postgres:5432/order_db
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-dummy}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-dummy}
+
+  payment-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: payment-service } }
+    image: bytevault/payment-service
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: payment-service
+      DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      PAYMENT_SIMULATOR_ENABLED: "true"
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-dummy}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-dummy}
+
+  fulfillment-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: fulfillment-service } }
+    image: bytevault/fulfillment-service
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: fulfillment-service
+      DB_URL: jdbc:postgresql://postgres:5432/fulfillment_db
+
+  notification-service:
+    <<: *service
+    build: { context: ./backend, args: { SERVICE: notification-service } }
+    image: bytevault/notification-service
+    depends_on:
+      discovery-server: { condition: service_healthy }
+    environment:
+      <<: *common-env
+      EUREKA_INSTANCE_HOSTNAME: notification-service
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+
+  frontend:
+    build:
+      context: ./frontend/customer-portal
+    image: bytevault/frontend
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on: [api-gateway]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    networks: [bytevault]
+
+networks:
+  bytevault:
+
+volumes:
+  pgdata:
+  assets:

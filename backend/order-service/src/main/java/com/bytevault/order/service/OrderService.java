@@ -328,6 +328,11 @@ public class OrderService {
             eventPayload.put("razorpayOrderId", request.getRazorpayOrderId());
             eventPayload.put("status", "PAID");
             eventPayload.put("orderType", savedOrder.getOrderType() != null ? savedOrder.getOrderType().name() : "DIGITAL");
+            // Keep the originating request's trace so a later outbox retry (scheduler thread, no request) logs under it
+            String correlationId = com.bytevault.common.util.CorrelationIdUtil.getCorrelationId();
+            if (correlationId != null) {
+                eventPayload.put("correlationId", correlationId);
+            }
 
             String jsonPayload = objectMapper != null ? objectMapper.writeValueAsString(eventPayload) : new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(eventPayload);
 
@@ -352,6 +357,9 @@ public class OrderService {
                     .filter(item -> Boolean.TRUE.equals(item.getIsDigital()) || "DIGITAL".equalsIgnoreCase(item.getProductType()))
                     .map(com.bytevault.order.entity.OrderItem::getProductId)
                     .collect(Collectors.toList());
+            // True once the order.paid event is fully handled here; if false, OutboxPublisherService finishes it later
+            // (and sends the confirmation email then), so the customer never gets the email twice.
+            boolean deliveredNow = digitalProductIds.isEmpty();
             if (!digitalProductIds.isEmpty()) {
                 if (fulfillmentClient == null) {
                     log.error("[OrderService] CRITICAL: fulfillmentClient is null. Digital fulfillment cannot proceed for order {}", savedOrder.getId());
@@ -361,6 +369,7 @@ public class OrderService {
                 try {
                     fulfillmentClient.fulfillOrderInternal(gatewaySecret, "ROLE_INTERNAL_SERVICE", savedOrder.getId(), savedOrder.getUserId(), digitalProductIds);
                     log.info("[OrderService] Immediate synchronous digital fulfillment succeeded for order {}", savedOrder.getId());
+                    deliveredNow = true;
                     if (outboxEvent != null) {
                         outboxEvent.setStatus(com.bytevault.order.entity.OutboxStatus.PUBLISHED);
                         outboxEvent.setPublishedAt(java.time.LocalDateTime.now());
@@ -381,8 +390,8 @@ public class OrderService {
                 outboxEventRepository.save(outboxEvent);
             }
 
-            // Defensive notification dispatch
-            if (notificationClient != null && savedOrder.getCustomerEmail() != null) {
+            // Defensive notification dispatch (only when the event was delivered now; otherwise the outbox retry sends it)
+            if (deliveredNow && notificationClient != null && savedOrder.getCustomerEmail() != null) {
                 try {
                     notificationClient.sendOrderConfirmationEmail(OrderConfirmationEmailRequest.builder()
                             .toEmail(savedOrder.getCustomerEmail())

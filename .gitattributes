@@ -1,0 +1,10 @@
+# Deployment files are executed on Linux (EC2 user_data, containers): keep LF line endings.
+*.sh       text eol=lf
+*.tftpl    text eol=lf
+*.tf       text eol=lf
+*.conf     text eol=lf
+*.sql      text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf

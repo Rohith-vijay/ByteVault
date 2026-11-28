@@ -5,6 +5,36 @@ import { useAuth } from "./AuthContext";
 
 export const CartContext = createContext(null);
 
+// The UI works with { id, title, price, type, image }, while cart-service's CartItemDto is
+// { productId, productName, unitPrice, quantity, isDigital }. Without this mapping the backend received no productId,
+// silently dropped every item and saved an empty cart, so nothing could be bought through the cart.
+const toBackendItem = (item) => ({
+  productId: item.productId || item.id,
+  productName: item.productName || item.title,
+  unitPrice: item.unitPrice ?? item.price,
+  quantity: item.quantity || 1,
+  isDigital: item.isDigital ?? (item.type ? item.type === "DIGITAL" : undefined),
+});
+
+// Backend values (price, name, digital flag) are authoritative; display-only fields (image, originalPrice...)
+// are kept from the local copy of the same product when available.
+const fromBackendItem = (item, localById = {}) => {
+  const id = item.productId || item.id;
+  const local = localById[id] || {};
+  const price = Number(item.unitPrice ?? item.price ?? local.price ?? 0);
+  return {
+    ...local,
+    id,
+    title: item.productName || item.title || local.title,
+    price,
+    originalPrice: local.originalPrice ?? price,
+    type: item.isDigital === false ? "PHYSICAL" : (item.isDigital === true ? "DIGITAL" : (item.type || local.type || "DIGITAL")),
+    quantity: item.quantity || 1,
+  };
+};
+
+const indexById = (items) => Object.fromEntries((items || []).map((i) => [i.id || i.productId, i]));
+
 export const CartProvider = ({ children }) => {
   const { user } = useAuth();
   const [cartItems, setCartItems] = useState([]);
@@ -20,7 +50,9 @@ export const CartProvider = ({ children }) => {
     try {
       const data = await cartService.getCart();
       const items = Array.isArray(data) ? data : (data?.items && Array.isArray(data.items) ? data.items : []);
-      setCartItems(items);
+      let localById = {};
+      try { localById = indexById(JSON.parse(localStorage.getItem(cartStorageKey) || "[]")); } catch {}
+      setCartItems(items.map((i) => fromBackendItem(i, localById)));
     } catch (err) {
       console.warn("Failed to retrieve cart items from service, fallback to isolated store", err);
       try {
@@ -72,7 +104,12 @@ export const CartProvider = ({ children }) => {
   const syncCart = async (nextItems) => {
     setCartItems(nextItems);
     try {
-      await cartService.saveCart({ items: nextItems });
+      const saved = await cartService.saveCart({ items: nextItems.map(toBackendItem) });
+      // Adopt the server's view (it validates products and re-prices them), keeping local display fields
+      const savedItems = Array.isArray(saved) ? saved : (Array.isArray(saved?.items) ? saved.items : null);
+      if (savedItems) {
+        setCartItems(savedItems.map((i) => fromBackendItem(i, indexById(nextItems))));
+      }
     } catch (err) {
       console.warn("Failed to sync cart changes to service layer", err);
     }

@@ -1,0 +1,5 @@
+# Allow-list: send only what Maven needs to build the services.
+*
+!pom.xml
+!*/pom.xml
+!*/src/main/**

@@ -2,6 +2,7 @@ package com.bytevault.order.service;
 
 import com.bytevault.common.client.NotificationClient;
 import com.bytevault.common.dto.notification.NotificationDto.OrderConfirmationEmailRequest;
+import com.bytevault.common.util.CorrelationIdUtil;
 import com.bytevault.order.client.FulfillmentClient;
 import com.bytevault.order.entity.OutboxEvent;
 import com.bytevault.order.entity.OutboxStatus;
@@ -84,6 +85,11 @@ public class OutboxPublisherService {
             Map<String, Object> payloadMap = objectMapper.readValue(
                     claimedEvent.getPayload(), new TypeReference<Map<String, Object>>() {});
 
+            // Scheduler threads have no request context: restore the original purchase's correlation ID (if recorded)
+            // so this retry's logs and its Feign calls to fulfillment/notification stay on the same trace.
+            Object storedCorrelationId = payloadMap.get("correlationId");
+            CorrelationIdUtil.setCorrelationId(storedCorrelationId != null ? storedCorrelationId.toString() : null);
+
             log.info("[OutboxPublisher] Processing outbox event id={}, type={}, aggregateId={}",
                     claimedEvent.getId(), claimedEvent.getEventType(), claimedEvent.getAggregateId());
 
@@ -129,6 +135,8 @@ public class OutboxPublisherService {
         } catch (Exception e) {
             log.error("[OutboxPublisher] Error processing outbox event id={}: {}", claimedEvent.getId(), e.getMessage());
             recordPublishFailure(claimedEvent.getId(), e.getMessage());
+        } finally {
+            CorrelationIdUtil.clear();
         }
     }
 

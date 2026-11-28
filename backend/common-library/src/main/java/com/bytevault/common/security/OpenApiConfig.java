@@ -19,8 +19,10 @@ public class OpenApiConfig {
     public OpenAPI customOpenAPI() {
         return new OpenAPI()
                 .servers(List.of(
-                        new Server().url("http://localhost:8080").description("API Gateway (Port 8080)"),
-                        new Server().url("/").description("Direct Host")
+                        // Relative first: "Try it out" calls whatever host served Swagger UI (localhost:8080 locally,
+                        // the public URL in the cloud deployment), so it works in both without configuration.
+                        new Server().url("/").description("Current host (API Gateway)"),
+                        new Server().url("http://localhost:8080").description("Local API Gateway (Port 8080)")
                 ))
                 .info(new Info()
                         .title("ByteVault Media API Documentation")

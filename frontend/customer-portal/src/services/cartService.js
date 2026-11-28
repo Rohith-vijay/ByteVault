@@ -70,8 +70,10 @@ export const cartService = {
       shippingCost = 0; // Digital only
     }
 
-    // Estimate tax (flat 8%)
-    const taxCost = subtotal * 0.08;
+    // No separate tax: prices are tax-inclusive and order-service (the source of truth for the amount charged)
+    // adds no tax. A client-side 8% made the payment amount differ from the order total, so order-service refused to
+    // mark the order PAID and the customer never received the product.
+    const taxCost = 0;
     const finalTotal = subtotal + shippingCost + taxCost;
 
     return {

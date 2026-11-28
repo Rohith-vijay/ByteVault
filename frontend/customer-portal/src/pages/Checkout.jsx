@@ -219,13 +219,16 @@ export const Checkout = () => {
       setDbOrderId(realOrderId);
       setPersistedOrder(created);
       addLog(`Order persisted in PostgreSQL with UUID: ${realOrderId} (Status: ${created.status || "PENDING"})`);
+      // Charge exactly what order-service priced (server-side pricing); it rejects any other amount at mark-paid.
+      const payable = Number(created.totalAmount ?? totals.total);
+      addLog(`Server-priced order total: ₹${payable.toFixed(2)}`);
 
       // 2. Create Payment Order Session via Payment Gateway with receipt = dbOrderId
       addLog(`Initiating payment gateway session for order: ${realOrderId}`);
       let paymentOrderRes;
       try {
         paymentOrderRes = await paymentService.createRazorpayOrder({
-          amount: totals.total,
+          amount: payable,
           currency: "INR",
           receipt: realOrderId
         });
@@ -236,7 +239,7 @@ export const Checkout = () => {
         // Fallback for standalone mock/development
         paymentOrderRes = {
           orderId: `order_mock_${Math.random().toString(36).substring(2, 9)}`,
-          amount: Math.round(totals.total * 100),
+          amount: Math.round(payable * 100),
           currency: "INR",
           key: customKey || "rzp_test_default"
         };
@@ -275,7 +278,7 @@ export const Checkout = () => {
         razorpaySignature: mockSignature,
         dbOrderId: dbOrderId,
         userId: user?.id,
-        amount: totals.total,
+        amount: Number(persistedOrder?.totalAmount ?? totals.total),
         productIds: checkoutItems.map((i) => i.productId || i.id),
         customerEmail: user?.email || "customer@bytevault.com",
         customerName: name || user?.name || "Customer"

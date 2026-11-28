@@ -1,0 +1,31 @@
+#!/bin/bash
+# Bootstraps the EC2 host: swap, Docker, clone the repo, write .env, start the stack.
+# Progress: sudo tail -f /var/log/bytevault-bootstrap.log
+set -euxo pipefail
+exec > /var/log/bytevault-bootstrap.log 2>&1
+
+# 4 GB swap as a safety margin for the one-time Maven build
+if [ ! -f /swapfile ]; then
+  fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+apt-get update -y
+apt-get install -y ca-certificates curl git
+curl -fsSL https://get.docker.com | sh
+systemctl enable --now docker
+
+git clone --depth 1 --branch "${repo_branch}" "${repo_url}" /opt/bytevault
+cd /opt/bytevault
+
+cat > .env <<ENV
+DB_USER=postgres
+DB_PASSWORD=${db_password}
+JWT_SECRET=${jwt_secret}
+GATEWAY_SECRET=${gateway_secret}
+PUBLIC_URL=${public_url}
+ENV
+chmod 600 .env
+
+docker compose up -d --build
+echo "BYTEVAULT_DEPLOY_DONE $(date -Is)"

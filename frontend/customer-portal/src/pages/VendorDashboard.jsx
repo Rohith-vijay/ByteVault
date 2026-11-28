@@ -420,7 +420,10 @@ export const VendorDashboard = () => {
     );
   }
 
-  const status = vendorProfile?.status || "PENDING_APPROVAL";
+  // identity-service has two pending values (PENDING and PENDING_APPROVAL, see VendorStatus.isPending()); new vendors
+  // come back as "PENDING". Treat both the same, otherwise a new vendor saw a blank workspace instead of the notice.
+  const rawStatus = vendorProfile?.status || "PENDING_APPROVAL";
+  const status = rawStatus === "PENDING" ? "PENDING_APPROVAL" : rawStatus;
 
   const filteredProducts = products.filter(p => {
     if (productFilter === "ALL") return true;
