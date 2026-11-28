@@ -19,10 +19,21 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
 
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
-        if (org.springframework.core.io.Resource.class.isAssignableFrom(returnType.getParameterType())) {
-            return false;
+        // Unwrap ResponseEntity<T>/HttpEntity<T> so binary endpoints such as ResponseEntity<Resource> are skipped.
+        // Previously only a bare Resource return type was skipped: a ResponseEntity<Resource> error (e.g. 403 for a
+        // tampered download signature) got wrapped into ApiResponse and then hit the Resource converter -> 500.
+        Class<?> bodyType = returnType.getParameterType();
+        if (org.springframework.http.HttpEntity.class.isAssignableFrom(bodyType)) {
+            bodyType = org.springframework.core.ResolvableType.forMethodParameter(returnType).getGeneric(0).resolve(Object.class);
         }
-        return true;
+        return !(org.springframework.core.io.Resource.class.isAssignableFrom(bodyType) || byte[].class.equals(bodyType));
+    }
+
+    private static int currentStatus(ServerHttpResponse response) {
+        if (response instanceof org.springframework.http.server.ServletServerHttpResponse servletResponse) {
+            return servletResponse.getServletResponse().getStatus();
+        }
+        return 200;
     }
 
     @Override
@@ -42,9 +53,17 @@ public class ApiResponseAdvice implements ResponseBodyAdvice<Object> {
             return body;
         }
 
+        // Reflect the real HTTP status in the envelope: a bodiless ResponseEntity.status(403).build() used to be
+        // reported as {"success":true,"status":200}, and 201 Created was reported as 200.
+        int status = currentStatus(response);
         ApiResponse<Object> apiResponse;
         if (body == null) {
-            apiResponse = ApiResponse.success("Operation successful", null);
+            apiResponse = status >= 400
+                    ? ApiResponse.error(java.util.Optional.ofNullable(org.springframework.http.HttpStatus.resolve(status))
+                            .map(org.springframework.http.HttpStatus::getReasonPhrase).orElse("Request failed"), status)
+                    : ApiResponse.success("Operation successful", null, status);
+        } else if (status >= 200 && status < 300 && !(body instanceof ApiErrorResponse) && !(body instanceof ApiSuccessResponse)) {
+            apiResponse = ApiResponse.success("Operation successful", body, status);
         } else if (body instanceof ApiErrorResponse legacyError) {
             apiResponse = ApiResponse.error(legacyError.getMessage(), legacyError.getValidationErrors(), legacyError.getStatus());
         } else if (body instanceof ApiSuccessResponse legacySuccess) {

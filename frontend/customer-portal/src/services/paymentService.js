@@ -61,6 +61,24 @@ export const paymentService = {
   // Verifies the status of a checkout payment transaction
   verifyPayment: async (transactionId) => {
     return apiClient.post("/payments/verify", { transactionId });
+  },
+
+  // ADMIN: every payment transaction on the platform (GET /api/v1/payments/admin/all)
+  getAllTransactionsAdmin: async () => {
+    const list = await apiClient.get("/payments/admin/all");
+    return Array.isArray(list) ? list : [];
+  },
+
+  // ADMIN: full or partial refund of a captured payment (POST /api/v1/payments/refund).
+  // A full refund cancels the order and revokes the customer's download access.
+  // The idempotency key makes a double-click / retry safe: the same refund is returned, never applied twice.
+  refundOrder: async ({ orderId, amount, reason, idempotencyKey }) => {
+    return apiClient.post("/payments/refund", {
+      orderId,
+      amount: Number(amount),
+      reason,
+      idempotencyKey: idempotencyKey || `refund-${orderId}-${Date.now()}`
+    });
   }
 };
 

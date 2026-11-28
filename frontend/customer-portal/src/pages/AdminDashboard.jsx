@@ -17,7 +17,8 @@ import {
   Inventory2Outlined as InventoryIcon,
   GavelOutlined as ModerationIcon,
   Close as CloseIcon,
-  Refresh as RefreshIcon
+  Refresh as RefreshIcon,
+  CurrencyRupeeOutlined as PaymentsIcon
 } from "@mui/icons-material";
 
 import { Container } from "../components/primitives/Container";
@@ -29,6 +30,7 @@ import { useAuth } from "../store/AuthContext";
 import { adminVendorService } from "../services/adminVendorService";
 import { productService } from "../services/productService";
 import { supportService } from "../services/supportService";
+import { paymentService } from "../services/paymentService";
 
 const Layout = styled("div")(({ theme }) => ({
   display: "grid",
@@ -207,6 +209,89 @@ export const AdminDashboard = () => {
     fetchTickets();
   }, []);
 
+  // Payments & Refunds (admin)
+  const [transactions, setTransactions] = useState([]);
+  const [loadingTransactions, setLoadingTransactions] = useState(false);
+  const [refundModal, setRefundModal] = useState({ open: false, tx: null, amount: "", reason: "", idempotencyKey: "", error: "" });
+  const [refundLoading, setRefundLoading] = useState(false);
+
+  const fetchTransactions = async () => {
+    setLoadingTransactions(true);
+    try {
+      const list = await paymentService.getAllTransactionsAdmin();
+      list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      setTransactions(list);
+    } catch (err) {
+      setTransactions([]);
+      window.dispatchEvent(new CustomEvent("bytevault_toast", {
+        detail: { message: err.message || "Failed to load payment transactions.", type: "error" }
+      }));
+    } finally {
+      setLoadingTransactions(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "payments") fetchTransactions();
+  }, [activeTab]);
+
+  const openRefundModal = (tx) => {
+    setRefundModal({
+      open: true,
+      tx,
+      // Partially refunded payments: the admin types the amount (the backend rejects anything above what remains)
+      amount: tx.status === "PARTIALLY_REFUNDED" ? "" : String(tx.amount ?? ""),
+      reason: "",
+      // One key per modal opening: retries / double clicks of the same refund are idempotent
+      idempotencyKey: `refund-${tx.orderId}-${Date.now()}`,
+      error: ""
+    });
+  };
+
+  const closeRefundModal = () => setRefundModal({ open: false, tx: null, amount: "", reason: "", idempotencyKey: "", error: "" });
+
+  const handleRefund = async () => {
+    const fail = (error) => setRefundModal((m) => ({ ...m, error }));
+    const amount = Number(refundModal.amount);
+    const paid = Number(refundModal.tx?.amount);
+    if (!refundModal.amount || Number.isNaN(amount) || amount <= 0) {
+      fail("Enter a refund amount greater than zero.");
+      return;
+    }
+    if (amount > paid) {
+      fail(`Refund cannot exceed the payment of ₹${paid.toFixed(2)}.`);
+      return;
+    }
+    if (!refundModal.reason.trim()) {
+      fail("Refund reason is required.");
+      return;
+    }
+    setRefundLoading(true);
+    setRefundModal((m) => ({ ...m, error: "" }));
+    try {
+      const result = await paymentService.refundOrder({
+        orderId: refundModal.tx.orderId,
+        amount,
+        reason: refundModal.reason.trim(),
+        idempotencyKey: refundModal.idempotencyKey
+      });
+      window.dispatchEvent(new CustomEvent("bytevault_toast", {
+        detail: {
+          type: "success",
+          message: `Refund ${String(result?.refundId || "").substring(0, 8)} of ₹${amount.toFixed(2)} issued. ` +
+            "A refund that completes the full payment cancels the order and revokes the download."
+        }
+      }));
+      closeRefundModal();
+      await fetchTransactions();
+    } catch (err) {
+      // Backend rules surface here: cumulative refund > payment, already refunded, no captured payment, not admin
+      fail(err.message || "Refund failed.");
+    } finally {
+      setRefundLoading(false);
+    }
+  };
+
   const handleApproveVendor = async (vendorId) => {
     setActionLoading(true);
     try {
@@ -353,12 +438,17 @@ export const AdminDashboard = () => {
     switch (status) {
       case "APPROVED":
       case "PUBLISHED":
+      case "SUCCESS":
         return <Chip label={status} color="success" size="xs" uppercase />;
       case "PENDING_APPROVAL":
       case "DRAFT":
-        return <Chip label={status.replace("_", " ")} color="warning" size="xs" uppercase />;
+      case "PENDING":
+      case "PARTIALLY_REFUNDED":
+        return <Chip label={status.replace(/_/g, " ")} color="warning" size="xs" uppercase />;
       case "SUSPENDED":
       case "DEACTIVATED":
+      case "REFUNDED":
+      case "FAILED":
         return <Chip label={status} color="error" size="xs" uppercase />;
       case "REJECTED":
       case "ARCHIVED":
@@ -455,6 +545,15 @@ export const AdminDashboard = () => {
                 <UsersIcon style={{ fontSize: "18px" }} />
                 <span>User Accounts</span>
               </Box>
+            </TabBtn>
+            <TabBtn active={activeTab === "payments"} onClick={() => setActiveTab("payments")}>
+              <Box display="flex" alignItems="center" gap={1.5}>
+                <PaymentsIcon style={{ fontSize: "18px", color: "#22C55E" }} />
+                <span>Payments & Refunds</span>
+              </Box>
+              {transactions.length > 0 && (
+                <span style={{ fontSize: "12px", opacity: 0.6 }}>{transactions.length}</span>
+              )}
             </TabBtn>
             <TabBtn active={activeTab === "support"} onClick={() => setActiveTab("support")}>
               <Box display="flex" alignItems="center" gap={1.5}>
@@ -803,6 +902,87 @@ export const AdminDashboard = () => {
               </Box>
             )}
 
+            {/* PAYMENTS & REFUNDS */}
+            {activeTab === "payments" && (
+              <Box display="flex" flexDirection="column" gap={6}>
+                <Card padding={6} radius="lg" elevation="subtle">
+                  <Box display="flex" justifyContent="space-between" alignItems="center" mb={4} flexWrap="wrap" gap={3}>
+                    <div>
+                      <h2 style={{ margin: "0 0 4px 0", fontSize: "20px", fontWeight: 800, color: theme.palette.text.primary }}>
+                        Payments & Refunds ({transactions.length})
+                      </h2>
+                      <p style={{ margin: 0, fontSize: "13px", color: theme.palette.text.secondary }}>
+                        Issue a full or partial refund on any captured payment. A full refund cancels the order, revokes the customer's download access and reverses the vendor's 90% share.
+                      </p>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={fetchTransactions} leftIcon={<RefreshIcon style={{ fontSize: "16px" }} />}>
+                      Refresh
+                    </Button>
+                  </Box>
+
+                  {loadingTransactions ? (
+                    <Skeleton variant="rectangular" height={150} width="100%" />
+                  ) : transactions.length === 0 ? (
+                    <Box textAlign="center" py={10} px={4} backgroundColor="#F8FAFC" borderRadius="12px" border="1px dashed #CBD5E1">
+                      <PaymentsIcon style={{ fontSize: "40px", color: "#94A3B8", marginBottom: "8px" }} />
+                      <p style={{ margin: 0, fontSize: "14px", color: theme.palette.text.secondary }}>
+                        No payment transactions yet. Place and pay for an order as a customer first.
+                      </p>
+                    </Box>
+                  ) : (
+                    <TableWrapper>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Order</th>
+                            <th>Razorpay Payment</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th style={{ textAlign: "right" }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {transactions.map((tx) => {
+                            const refundable = tx.status === "SUCCESS" || tx.status === "PARTIALLY_REFUNDED";
+                            return (
+                              <tr key={tx.id}>
+                                <td>
+                                  <strong style={{ color: theme.palette.text.primary }} title={tx.orderId}>
+                                    {tx.orderId ? `${String(tx.orderId).substring(0, 8)}…` : "—"}
+                                  </strong>
+                                </td>
+                                <td style={{ fontSize: "12px" }}>{tx.razorpayPaymentId || tx.razorpayOrderId || "—"}</td>
+                                <td><strong>₹{Number(tx.amount || 0).toFixed(2)}</strong></td>
+                                <td>{renderStatusBadge(tx.status)}</td>
+                                <td style={{ fontSize: "12px" }}>{tx.createdAt ? new Date(tx.createdAt).toLocaleString() : "—"}</td>
+                                <td style={{ textAlign: "right" }}>
+                                  {refundable ? (
+                                    <Button
+                                      size="xs"
+                                      variant="outline"
+                                      style={{ color: "#EF4444", borderColor: "#EF4444" }}
+                                      onClick={() => openRefundModal(tx)}
+                                    >
+                                      Refund
+                                    </Button>
+                                  ) : (
+                                    <span style={{ fontSize: "12px", opacity: 0.6 }}>
+                                      {tx.status === "REFUNDED" ? "Fully refunded" : "Not refundable"}
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </TableWrapper>
+                  )}
+                </Card>
+              </Box>
+            )}
+
             {/* TAB 4: PLATFORM OVERVIEW */}
             {activeTab === "overview" && (
               <Box display="flex" flexDirection="column" gap={6}>
@@ -1100,6 +1280,82 @@ export const AdminDashboard = () => {
                 onClick={handleTakedownProduct}
               >
                 Confirm Takedown
+              </Button>
+            </Box>
+          </ModalBox>
+        </ModalBackdrop>
+      )}
+
+      {/* REFUND MODAL */}
+      {refundModal.open && (
+        <ModalBackdrop onClick={() => !refundLoading && closeRefundModal()}>
+          <ModalBox onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 8px 0", fontSize: "18px", fontWeight: 800 }}>
+              Issue Refund
+            </h3>
+            <p style={{ margin: "0 0 16px 0", fontSize: "14px", color: "rgba(255, 255, 255, 0.7)", lineHeight: 1.5 }}>
+              Order <strong>{String(refundModal.tx?.orderId || "").substring(0, 8)}…</strong> was paid <strong>₹{Number(refundModal.tx?.amount || 0).toFixed(2)}</strong>.
+              Refunding the full amount cancels the order and revokes the download.
+              {refundModal.tx?.status === "PARTIALLY_REFUNDED" && (
+                <><br /><span style={{ color: "#FBBF24" }}>Part of this payment was already refunded. Enter at most the remaining amount.</span></>
+              )}
+            </p>
+
+            <Box mb={3}>
+              <label style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "rgba(255, 255, 255, 0.6)", display: "block", marginBottom: "6px" }}>
+                Refund Amount (₹) *
+              </label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={refundModal.amount}
+                onChange={(e) => setRefundModal({ ...refundModal, amount: e.target.value })}
+                style={{
+                  width: "100%", padding: "10px 12px", borderRadius: "8px",
+                  border: "1px solid rgba(255, 255, 255, 0.2)", backgroundColor: "rgba(255, 255, 255, 0.05)",
+                  color: "#FFFFFF", fontSize: "13px"
+                }}
+              />
+            </Box>
+
+            <Box mb={4}>
+              <label style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", color: "rgba(255, 255, 255, 0.6)", display: "block", marginBottom: "6px" }}>
+                Reason *
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. Customer reported the file does not work"
+                value={refundModal.reason}
+                onChange={(e) => setRefundModal({ ...refundModal, reason: e.target.value })}
+                style={{
+                  width: "100%", padding: "10px 12px", borderRadius: "8px",
+                  border: "1px solid rgba(255, 255, 255, 0.2)", backgroundColor: "rgba(255, 255, 255, 0.05)",
+                  color: "#FFFFFF", fontSize: "13px"
+                }}
+              />
+            </Box>
+
+            {refundModal.error && (
+              <Box mb={3} role="alert" style={{
+                padding: "10px 12px", borderRadius: "8px", fontSize: "13px", lineHeight: 1.4,
+                backgroundColor: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.5)", color: "#FCA5A5"
+              }}>
+                {refundModal.error}
+              </Box>
+            )}
+
+            <Box display="flex" justifyContent="flex-end" gap={2}>
+              <Button variant="secondary" disabled={refundLoading} onClick={closeRefundModal}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                style={{ backgroundColor: "#EF4444" }}
+                loading={refundLoading}
+                onClick={handleRefund}
+              >
+                Confirm Refund
               </Button>
             </Box>
           </ModalBox>

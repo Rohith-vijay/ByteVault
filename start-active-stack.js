@@ -72,6 +72,8 @@ function startService(svc) {
     `-Dserver.port=${svc.port}`,
     '-Xms64m',
     '-Xmx320m',
+    // JDK 21/Windows: NIO selector needs a writable AF_UNIX dir; default temp fails on this machine
+    `-Djdk.net.unixdomain.tmpdir=${require('path').join(__dirname, 'backend', 'discovery-server', 'target')}`,
     '-XX:MetaspaceSize=64m',
     '-XX:MaxMetaspaceSize=180m',
     '-Xss384k',

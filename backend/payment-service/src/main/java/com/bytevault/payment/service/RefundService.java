@@ -50,7 +50,14 @@ public class RefundService {
         }
 
         // Validate against original payment transaction if present
-        Optional<PaymentTransaction> optTx = transactionRepository.findByOrderId(request.getOrderId());
+        // Use the order's captured payment. findByOrderId() threw "query did not return a unique result" (HTTP 500)
+        // whenever a customer had retried payment, and an order with no payment at all was "refunded" with HTTP 200.
+        Optional<PaymentTransaction> optTx = transactionRepository.findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(
+                request.getOrderId(), java.util.List.of("SUCCESS", "PARTIALLY_REFUNDED", "REFUNDED"));
+        if (optTx.isEmpty()) {
+            throw new com.bytevault.common.exception.ResourceNotFoundException(
+                    "No captured payment found for order " + request.getOrderId() + "; nothing to refund.");
+        }
         boolean isFullRefund = true;
         if (optTx.isPresent()) {
             PaymentTransaction tx = optTx.get();

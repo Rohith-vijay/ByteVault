@@ -129,7 +129,7 @@ public class PaymentController {
     public ResponseEntity<PaymentOrderResponse> createPaymentOrder(
             @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
             org.springframework.security.core.Authentication auth,
-            @RequestBody PaymentOrderRequest request) throws Exception {
+            @jakarta.validation.Valid @RequestBody PaymentOrderRequest request) throws Exception {
         PaymentOrderResponse response = paymentService.createOrder(request);
 
         UUID creatorUserId = null;
@@ -160,7 +160,7 @@ public class PaymentController {
             @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
             @RequestHeader(value = "X-User-Roles", required = false) String rolesHeader,
             org.springframework.security.core.Authentication auth,
-            @RequestBody PaymentVerifyRequest request) throws Exception {
+            @jakarta.validation.Valid @RequestBody PaymentVerifyRequest request) throws Exception {
         log.info("[PaymentController] Verifying payment signatures: orderId={}", request.getRazorpayOrderId());
 
         UUID callerUserId = null;
@@ -233,8 +233,15 @@ public class PaymentController {
                         .provider("RAZORPAY")
                         .build();
             }
-            if (request.getAmount() != null && request.getAmount().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            // The amount recorded at create-order time (the amount the Razorpay order was actually created for)
+            // is authoritative. Never let the client overwrite it at verify time, otherwise a customer could pay
+            // for a small Razorpay order and then claim the full order total, which order-service would accept.
+            boolean hasRecordedAmount = tx.getAmount() != null && tx.getAmount().compareTo(java.math.BigDecimal.ZERO) > 0;
+            if (!hasRecordedAmount && request.getAmount() != null && request.getAmount().compareTo(java.math.BigDecimal.ZERO) > 0) {
                 tx.setAmount(request.getAmount());
+            } else if (hasRecordedAmount && request.getAmount() != null && tx.getAmount().compareTo(request.getAmount()) != 0) {
+                log.warn("[PaymentController] Ignoring client-supplied amount {} for {}; using recorded amount {}",
+                        request.getAmount(), request.getRazorpayOrderId(), tx.getAmount());
             }
             if (request.getDbOrderId() != null && !request.getDbOrderId().trim().isEmpty()) {
                 tx.setOrderId(UUID.fromString(request.getDbOrderId().trim()));

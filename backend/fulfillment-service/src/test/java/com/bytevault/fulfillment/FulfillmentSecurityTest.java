@@ -88,7 +88,7 @@ public class FulfillmentSecurityTest {
         when(entitlementRepository.findByUserIdAndProductIdOrderByGrantedAtDesc(userA, product202))
                 .thenReturn(List.of());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+        org.springframework.security.access.AccessDeniedException ex = assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 fulfillmentService.requestSecureDownload(userA, product202, "127.0.0.1", "Mozilla/5.0"));
 
         assertTrue(ex.getMessage().contains("No active entitlement found"));
@@ -102,7 +102,7 @@ public class FulfillmentSecurityTest {
         when(entitlementRepository.findByUserIdAndProductIdOrderByGrantedAtDesc(userB, product101))
                 .thenReturn(List.of());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+        org.springframework.security.access.AccessDeniedException ex = assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 fulfillmentService.requestSecureDownload(userB, product101, "192.168.1.50", "Mozilla/5.0"));
 
         assertTrue(ex.getMessage().contains("No active entitlement found"));
@@ -125,7 +125,7 @@ public class FulfillmentSecurityTest {
         when(entitlementRepository.findByUserIdAndProductIdOrderByGrantedAtDesc(userA, product101))
                 .thenReturn(List.of(expiredEntitlement));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+        org.springframework.security.access.AccessDeniedException ex = assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 fulfillmentService.requestSecureDownload(userA, product101, "127.0.0.1", "Mozilla/5.0"));
 
         assertTrue(ex.getMessage().contains("expired"));
@@ -147,7 +147,7 @@ public class FulfillmentSecurityTest {
         when(entitlementRepository.findByUserIdAndProductIdOrderByGrantedAtDesc(userA, product101))
                 .thenReturn(List.of(revokedEntitlement));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+        org.springframework.security.access.AccessDeniedException ex = assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 fulfillmentService.requestSecureDownload(userA, product101, "127.0.0.1", "Mozilla/5.0"));
 
         assertTrue(ex.getMessage().contains("revoked"));

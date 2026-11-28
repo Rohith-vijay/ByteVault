@@ -82,6 +82,7 @@ $jvmArgs = @(
     "-Dserver.port=$Port",
     "-Xms64m",
     "-Xmx320m",
+    "-Djdk.net.unixdomain.tmpdir=$(Join-Path $rootDir 'backend\discovery-server\target')",
     "-XX:MetaspaceSize=64m",
     "-XX:MaxMetaspaceSize=180m",
     "-Xss384k",

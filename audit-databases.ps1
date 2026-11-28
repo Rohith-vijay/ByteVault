@@ -1,4 +1,9 @@
-$env:PGPASSWORD = 'Rohith@358'
+$envFile = Join-Path $PSScriptRoot ".env"
+if (-not $env:DB_PASSWORD -and (Test-Path $envFile)) {
+    $line = Get-Content $envFile | Where-Object { $_ -match '^\s*DB_PASSWORD\s*=' } | Select-Object -First 1
+    if ($line) { $env:DB_PASSWORD = ($line -split '=', 2)[1].Trim().Trim('"').Trim("'") }
+}
+$env:PGPASSWORD = $env:DB_PASSWORD
 $psql = 'C:\Program Files\PostgreSQL\13\bin\psql.exe'
 
 Write-Host "`n=== 1. IDENTITY_DB (Users & Credentials) ===" -ForegroundColor Cyan

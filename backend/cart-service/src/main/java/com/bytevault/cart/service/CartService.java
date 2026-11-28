@@ -149,17 +149,28 @@ public class CartService {
             throw new BadRequestException("Quantity cannot exceed " + MAX_QUANTITY_PER_ITEM + " units.");
         }
 
-        Cart cart = cartRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Cart not found for user: " + userId));
+        Optional<Cart> cartOpt = cartRepository.findByUserId(userId);
+        if (cartOpt.isEmpty()) {
+            if (quantity == 0) {
+                return emptyCartResponse();
+            }
+            return addItem(userId, CartItemDto.builder().productId(productId).quantity(quantity).build());
+        }
+
+        Cart cart = cartOpt.get();
 
         if (quantity == 0) {
             cart.getItems().removeIf(i -> i.getProductId().equals(productId));
         } else {
-            CartItem existing = cart.getItems().stream()
+            Optional<CartItem> existingOpt = cart.getItems().stream()
                     .filter(i -> i.getProductId().equals(productId))
-                    .findFirst()
-                    .orElseThrow(() -> new ResourceNotFoundException("Item not found in cart for productId: " + productId));
+                    .findFirst();
 
+            if (existingOpt.isEmpty()) {
+                return addItem(userId, CartItemDto.builder().productId(productId).quantity(quantity).build());
+            }
+
+            CartItem existing = existingOpt.get();
             if (Boolean.TRUE.equals(existing.getIsDigital()) && quantity > 1) {
                 throw new BadRequestException("Digital products cannot have a quantity greater than 1.");
             }

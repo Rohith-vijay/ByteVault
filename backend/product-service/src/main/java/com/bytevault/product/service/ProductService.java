@@ -480,7 +480,7 @@ public class ProductService {
         if (product.getVendorId() == null || !product.getVendorId().equals(vendorId)) {
             log.warn("[ProductService] Security Alert: Vendor {} attempted unauthorized access on Product {} owned by Vendor {}",
                     vendorId, productId, product.getVendorId());
-            throw new BadRequestException("Access denied: You do not own this product.");
+            throw new org.springframework.security.access.AccessDeniedException("You do not own this product.");
         }
         return product;
     }

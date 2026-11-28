@@ -34,22 +34,24 @@ public class DownstreamSecurityFilter implements Filter {
         
         if (request instanceof HttpServletRequest httpRequest && response instanceof HttpServletResponse httpResponse) {
             String uri = httpRequest.getRequestURI();
-            String referer = httpRequest.getHeader("Referer");
-            String origin = httpRequest.getHeader("Origin");
-            boolean isSwaggerRequest = (referer != null && referer.contains("swagger")) 
-                                    || (origin != null && origin.contains("swagger"));
 
-            // Allow direct access to Swagger UI, OpenAPI docs, Actuator, signed download streaming, public auth endpoints, or direct execution from Swagger UI
-            if (uri.startsWith("/swagger-ui") || uri.startsWith("/v3/api-docs") || uri.startsWith("/actuator") 
-                || uri.contains("swagger") || uri.contains("api-docs") || uri.startsWith("/api/v1/products/assets/download")
-                || uri.startsWith("/api/v1/auth/") || isSwaggerRequest) {
+            // Allow direct access to Swagger UI, OpenAPI docs, Actuator, signed download streaming and public auth endpoints.
+            // NOTE: a bypass based on client-controlled Referer/Origin headers or a substring match on the URI
+            // ("swagger"/"api-docs" anywhere in the path) was removed: it let any direct caller skip the
+            // gateway-secret check (e.g. reaching /api/v1/orders/internal/** with "Referer: swagger").
+            // Swagger "Try it out" goes through the gateway (http://localhost:8080/swagger-ui.html), which injects the secret.
+            if (uri.startsWith("/swagger-ui") || uri.startsWith("/v3/api-docs") || uri.startsWith("/actuator")
+                || uri.startsWith("/api/v1/products/assets/download")
+                || uri.startsWith("/api/v1/auth/")) {
                 chain.doFilter(request, response);
                 return;
             }
 
-            // Block direct external access bypassing API Gateway
+            // Block direct external access bypassing API Gateway (constant-time comparison)
             String incomingSecret = httpRequest.getHeader(GATEWAY_SECRET_HEADER);
-            if (incomingSecret == null || !incomingSecret.equals(gatewaySecret)) {
+            if (incomingSecret == null || !java.security.MessageDigest.isEqual(
+                    incomingSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    gatewaySecret.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 log.warn("Blocked direct access attempt to: {}. Invalid gateway secret.", httpRequest.getRequestURI());
                 httpResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 httpResponse.setContentType("application/json");

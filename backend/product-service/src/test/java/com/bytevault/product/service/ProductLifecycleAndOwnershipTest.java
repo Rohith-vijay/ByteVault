@@ -162,7 +162,7 @@ public class ProductLifecycleAndOwnershipTest {
                 .price(BigDecimal.valueOf(1.00))
                 .build();
 
-        assertThrows(BadRequestException.class, () ->
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 productService.updateVendorProduct(vendorB, productId, req));
     }
 
@@ -171,7 +171,7 @@ public class ProductLifecycleAndOwnershipTest {
     void testVendorCannotPublishOtherVendorsProduct() {
         when(productRepository.findById(productId)).thenReturn(Optional.of(sampleProductA));
 
-        assertThrows(BadRequestException.class, () ->
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 productService.publishVendorProduct(vendorB, productId));
     }
 
@@ -203,7 +203,7 @@ public class ProductLifecycleAndOwnershipTest {
     void testVendorCannotViewOtherVendorsProduct() {
         when(productRepository.findById(productId)).thenReturn(Optional.of(sampleProductA));
 
-        assertThrows(BadRequestException.class, () ->
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 productService.getVendorProductById(vendorB, productId));
     }
 
@@ -213,7 +213,7 @@ public class ProductLifecycleAndOwnershipTest {
         sampleProductA.setStatus(ProductStatus.PUBLISHED);
         when(productRepository.findById(productId)).thenReturn(Optional.of(sampleProductA));
 
-        assertThrows(BadRequestException.class, () ->
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
                 productService.deactivateVendorProduct(vendorB, productId));
     }
 

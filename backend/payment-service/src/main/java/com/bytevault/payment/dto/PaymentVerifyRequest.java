@@ -12,6 +12,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 public class PaymentVerifyRequest {
+    @jakarta.validation.constraints.NotBlank(message = "razorpayOrderId is required")
     private String razorpayOrderId;
     private String razorpayPaymentId;
     private String razorpaySignature;

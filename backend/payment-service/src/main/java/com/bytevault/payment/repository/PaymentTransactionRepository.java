@@ -15,6 +15,12 @@ import java.util.UUID;
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, UUID> {
     Optional<PaymentTransaction> findByRazorpayOrderId(String razorpayOrderId);
     Optional<PaymentTransaction> findByOrderId(UUID orderId);
+
+    /**
+     * Latest captured payment for an order. An order can legitimately have several transactions
+     * (customer retried after a failed/abandoned attempt), so never assume exactly one row per order.
+     */
+    Optional<PaymentTransaction> findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(UUID orderId, java.util.Collection<String> statuses);
     List<PaymentTransaction> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     @Query("SELECT pt FROM PaymentTransaction pt WHERE pt.status = 'SUCCESS' " +

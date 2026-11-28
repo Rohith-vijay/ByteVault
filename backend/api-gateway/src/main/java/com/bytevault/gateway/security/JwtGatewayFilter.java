@@ -61,6 +61,19 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
         return currentCount > maxRequestsPerMinute;
     }
 
+    // Mirrors the allowedOriginPatterns in application.properties / SecurityConfig: only local dev origins
+    // (any port) may make credentialed cross-origin calls. Never reflect arbitrary origins.
+    private static final java.util.regex.Pattern ALLOWED_ORIGIN = java.util.regex.Pattern.compile(
+            "^https?://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?$");
+
+    static boolean isInternalOnlyPath(String path) {
+        return path != null && path.startsWith("/api/v1/products/") && path.endsWith("/download-url");
+    }
+
+    static boolean isAllowedOrigin(String origin) {
+        return origin != null && ALLOWED_ORIGIN.matcher(origin.trim()).matches();
+    }
+
     private Key getSignInKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
@@ -107,9 +120,15 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
         // which return 403. We must intercept OPTIONS BEFORE routing occurs (this filter runs first).
         if (HttpMethod.OPTIONS.equals(method)) {
             String origin = request.getHeaders().getFirst("Origin");
+            if (origin != null && !isAllowedOrigin(origin)) {
+                log.warn("Rejected CORS preflight from disallowed origin: {}", origin);
+                response.setStatusCode(HttpStatus.FORBIDDEN);
+                return response.setComplete();
+            }
             response.setStatusCode(HttpStatus.OK);
             if (origin != null) {
                 response.getHeaders().set("Access-Control-Allow-Origin", origin);
+                response.getHeaders().add("Vary", "Origin");
             }
             response.getHeaders().set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD");
             response.getHeaders().set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Correlation-ID, X-Requested-With, Accept");
@@ -133,8 +152,11 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
         boolean isPublicPath = isPublicAuth || isPublicCatalogGet;
 
 
-        // Reject any external caller attempting to reach internal service routes
-        if (path.contains("/internal/")) {
+        // Reject any external caller attempting to reach internal service routes.
+        // /api/v1/products/{id}/download-url is service-to-service only (fulfillment-service calls it via Eureka after
+        // checking entitlements). Exposing it through the gateway let ANY logged-in user mint a signed download link
+        // for a product they never purchased. Customers must use /api/v1/downloads/{productId} (entitlement-checked).
+        if (path.contains("/internal/") || isInternalOnlyPath(path)) {
             log.warn("Blocked external attempt to access internal service route: {}", path);
             response.setStatusCode(HttpStatus.FORBIDDEN);
             response.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
@@ -171,7 +193,11 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
                     .getBytes(StandardCharsets.UTF_8))));
         }
 
-        String token = authHeader.substring(7);
+        String token = authHeader.substring(7).trim();
+        while (token.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            token = token.substring(7).trim();
+        }
+
         try {
             Claims claims = Jwts.parserBuilder()
                     .setSigningKey(getSignInKey())
@@ -180,6 +206,10 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
                     .getBody();
 
             if (claims.getExpiration().before(new Date())) {
+                if (isPublicPath) {
+                    log.info("Public path accessed with expired token, proceeding anonymously: {}", path);
+                    return chain.filter(exchange.mutate().request(mutatedRequestBuilder.build()).build());
+                }
                 response.setStatusCode(HttpStatus.UNAUTHORIZED);
                 response.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
                 return response.writeWith(Mono.just(response.bufferFactory().wrap(
@@ -201,6 +231,10 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
 
         } catch (ExpiredJwtException e) {
             log.warn("JWT token expired: {}", e.getMessage());
+            if (isPublicPath) {
+                log.info("Public path accessed with expired token, proceeding anonymously: {}", path);
+                return chain.filter(exchange.mutate().request(mutatedRequestBuilder.build()).build());
+            }
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             response.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             return response.writeWith(Mono.just(response.bufferFactory().wrap(
@@ -208,6 +242,10 @@ public class JwtGatewayFilter implements WebFilter, Ordered {
                     .getBytes(StandardCharsets.UTF_8))));
         } catch (Exception e) {
             log.warn("JWT validation failed: {}", e.getMessage());
+            if (isPublicPath) {
+                log.info("Public path accessed with invalid token, proceeding anonymously: {}", path);
+                return chain.filter(exchange.mutate().request(mutatedRequestBuilder.build()).build());
+            }
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             response.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
             return response.writeWith(Mono.just(response.bufferFactory().wrap(

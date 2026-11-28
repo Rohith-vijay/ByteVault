@@ -38,6 +38,10 @@ public class OrderService {
     private final ProductClient productClient;
     private final com.bytevault.order.client.InventoryClient inventoryClient;
 
+    /** Circuit-breaker-protected product lookup (Resilience4j). Optional so plain unit tests can use ProductClient directly. */
+    @Autowired(required = false)
+    private com.bytevault.order.client.ProductCatalogClient productCatalogClient;
+
     @Autowired(required = false)
     private FulfillmentClient fulfillmentClient;
 
@@ -89,11 +93,20 @@ public class OrderService {
                 }
 
                 ProductSummaryResponse product;
-                try {
-                    product = productClient.getProductById(itemReq.getProductId());
-                } catch (Exception e) {
-                    log.error("[OrderService] Error validating product with product-service for productId={}: {}", itemReq.getProductId(), e.getMessage());
-                    throw new BadRequestException("Failed to validate product with id: " + itemReq.getProductId());
+                if (productCatalogClient != null) {
+                    // 404 -> null (handled below), product-service down / circuit open -> 503 ServiceUnavailableException
+                    product = productCatalogClient.getProduct(itemReq.getProductId());
+                } else {
+                    try {
+                        product = productClient.getProductById(itemReq.getProductId());
+                    } catch (feign.FeignException.NotFound notFound) {
+                        product = null;
+                    } catch (Exception e) {
+                        // A dependency outage is not the customer's fault: 503, not 400
+                        log.error("[OrderService] Error validating product with product-service for productId={}: {}", itemReq.getProductId(), e.getMessage());
+                        throw new com.bytevault.common.exception.ServiceUnavailableException(
+                                "Product service is temporarily unavailable. Please retry shortly.", e);
+                    }
                 }
 
                 if (product == null) {
@@ -406,11 +419,18 @@ public class OrderService {
             return mapToResponse(order);
         }
 
-        boolean isCancellable = currentStatus == OrderStatus.PENDING
-                || currentStatus == OrderStatus.PAYMENT_PENDING
-                || currentStatus == OrderStatus.PAID
+        // Only unpaid orders can be cancelled directly. Cancelling a PAID order here would leave the money captured,
+        // the vendor credited and the download entitlement active. Paid orders go through the refund flow
+        // (POST /api/v1/payments/refund), which reverses the ledger, cancels the order and revokes entitlements.
+        boolean isPaid = currentStatus == OrderStatus.PAID
                 || currentStatus == OrderStatus.PROCESSING
                 || currentStatus == OrderStatus.READY_FOR_FULFILLMENT;
+        if (isPaid) {
+            throw new BadRequestException("Order " + orderId + " is already paid (" + currentStatus
+                    + "). Paid orders cannot be cancelled directly; request a refund instead.");
+        }
+        boolean isCancellable = currentStatus == OrderStatus.PENDING
+                || currentStatus == OrderStatus.PAYMENT_PENDING;
 
         if (!isCancellable) {
             throw new BadRequestException("Cannot cancel order in status: " + currentStatus);

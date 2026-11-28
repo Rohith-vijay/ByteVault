@@ -509,7 +509,8 @@ export const Account = () => {
                       My Personal Digital Vault
                     </h2>
                     <span style={{ fontSize: "13px", color: "rgba(255, 255, 255, 0.7)" }}>
-                      {downloads.length} Verified digital entitlements bound to your developer signature.
+                      {downloads.filter(d => !d.status || d.status === "ACTIVE").length} active digital entitlements bound to your developer signature
+                      {downloads.some(d => d.status && d.status !== "ACTIVE") && ` · ${downloads.filter(d => d.status && d.status !== "ACTIVE").length} revoked or expired`}.
                     </span>
                   </div>
                   <Box display="flex" gap={2}>
@@ -548,20 +549,29 @@ export const Account = () => {
                               </div>
                               <h4 style={{ margin: 0, fontSize: "16px", fontWeight: 700, color: "#FFFFFF" }}>{dl.title}</h4>
                               <div style={{ fontSize: "12px", color: "rgba(255, 255, 255, 0.6)", marginTop: "4px" }}>
-                                Purchased on {dl.purchaseDate || "August 2026"} · Commercial License Active
+                                Purchased on {dl.purchaseDate || "August 2026"} ·{" "}
+                                {(!dl.status || dl.status === "ACTIVE") ? "Commercial License Active" : (
+                                  <span style={{ color: "#F87171", fontWeight: 700 }}>
+                                    {dl.status === "REVOKED" ? "Refunded · License revoked" : `License ${String(dl.status).toLowerCase()}`}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </Box>
 
                           <Box display="flex" gap={2}>
-                            <Button 
-                              variant="primary" 
-                              size="sm" 
-                              onClick={() => handleDownloadFile(dl)}
-                              leftIcon={<DownloadIcon style={{ fontSize: "16px" }} />}
-                            >
-                              Download Asset
-                            </Button>
+                            {(!dl.status || dl.status === "ACTIVE") ? (
+                              <Button 
+                                variant="primary" 
+                                size="sm" 
+                                onClick={() => handleDownloadFile(dl)}
+                                leftIcon={<DownloadIcon style={{ fontSize: "16px" }} />}
+                              >
+                                Download Asset
+                              </Button>
+                            ) : (
+                              <Chip label={dl.status === "REVOKED" ? "Access revoked" : dl.status} color="error" size="xs" uppercase />
+                            )}
                           </Box>
                         </Box>
 

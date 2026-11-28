@@ -68,7 +68,7 @@ public class RefundServiceTest {
                 .build();
 
         when(refundRepository.findByIdempotencyKey("refund_key_101")).thenReturn(Optional.empty());
-        when(transactionRepository.findByOrderId(orderId)).thenReturn(Optional.of(tx));
+        when(transactionRepository.findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(org.mockito.ArgumentMatchers.eq(orderId), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(tx));
         when(refundRepository.save(any(Refund.class))).thenAnswer(i -> {
             Refund r = i.getArgument(0);
             r.setId(UUID.randomUUID());
@@ -132,7 +132,7 @@ public class RefundServiceTest {
                 .status("SUCCESS")
                 .build();
 
-        when(transactionRepository.findByOrderId(orderId)).thenReturn(Optional.of(tx));
+        when(transactionRepository.findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(org.mockito.ArgumentMatchers.eq(orderId), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(tx));
 
         BadRequestException ex = assertThrows(BadRequestException.class, () ->
                 refundService.processRefund(request));
@@ -156,7 +156,7 @@ public class RefundServiceTest {
                 .status("SUCCESS")
                 .build();
 
-        when(transactionRepository.findByOrderId(orderId)).thenReturn(Optional.of(tx));
+        when(transactionRepository.findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(org.mockito.ArgumentMatchers.eq(orderId), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(tx));
         when(refundRepository.findByOrderId(orderId)).thenReturn(java.util.List.of());
         when(refundRepository.save(any(Refund.class))).thenAnswer(i -> {
             Refund r = i.getArgument(0);
@@ -191,7 +191,7 @@ public class RefundServiceTest {
                 .status("SUCCESS")
                 .build();
 
-        when(transactionRepository.findByOrderId(orderId)).thenReturn(Optional.of(tx));
+        when(transactionRepository.findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(org.mockito.ArgumentMatchers.eq(orderId), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(tx));
         when(refundRepository.findByOrderId(orderId)).thenReturn(java.util.List.of(existingRefund1));
 
         // Attempting to refund 150 when 200 is already refunded (200 + 150 = 350 > 300)

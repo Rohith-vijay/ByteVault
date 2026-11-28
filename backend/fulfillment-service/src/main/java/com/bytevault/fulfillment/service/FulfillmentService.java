@@ -203,7 +203,7 @@ public class FulfillmentService {
         if (entitlements.isEmpty()) {
             log.warn("[FulfillmentService] Download DENIED: No entitlement found for user={} and product={}", userId, productId);
             logDownload(userId, productId, null, ipAddress, userAgent, "DENIED");
-            throw new IllegalArgumentException("No active entitlement found for this product.");
+            throw new org.springframework.security.access.AccessDeniedException("No active entitlement found for this product.");
         }
 
         // Find the newest ACTIVE non-expired entitlement (supports repurchase and renewed entitlements)
@@ -219,7 +219,7 @@ public class FulfillmentService {
             if ("REVOKED".equalsIgnoreCase(latest.getStatus())) {
                 log.warn("[FulfillmentService] Download DENIED: Latest entitlement REVOKED for user={} and product={}", userId, productId);
                 logDownload(userId, productId, latest.getId(), ipAddress, userAgent, "REVOKED");
-                throw new IllegalArgumentException("This entitlement has been revoked.");
+                throw new org.springframework.security.access.AccessDeniedException("This entitlement has been revoked (order refunded or cancelled).");
             }
 
             if (latest.getExpiresAt() != null && latest.getExpiresAt().isBefore(now)) {
@@ -227,12 +227,12 @@ public class FulfillmentService {
                 latest.setStatus("EXPIRED");
                 entitlementRepository.save(latest);
                 logDownload(userId, productId, latest.getId(), ipAddress, userAgent, "EXPIRED");
-                throw new IllegalArgumentException("Your download entitlement has expired.");
+                throw new org.springframework.security.access.AccessDeniedException("Your download entitlement has expired.");
             }
 
             log.warn("[FulfillmentService] Download DENIED: No valid active entitlement for user={} and product={}", userId, productId);
             logDownload(userId, productId, latest.getId(), ipAddress, userAgent, "DENIED");
-            throw new IllegalArgumentException("No active entitlement found for this product.");
+            throw new org.springframework.security.access.AccessDeniedException("No active entitlement found for this product.");
         }
 
         Entitlement entitlement = activeEntitlement;

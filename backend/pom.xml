@@ -21,6 +21,8 @@
         <spring-cloud.version>2023.0.3</spring-cloud.version>
         <lombok.version>1.18.30</lombok.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
+        <!-- Must match the byte-buddy managed by spring-boot-dependencies ${spring-boot.version} (Mockito inline agent) -->
+        <byte-buddy.version>1.14.18</byte-buddy.version>
     </properties>
 
     <modules>
@@ -139,6 +141,21 @@
                                 <artifactId>lombok</artifactId>
                             </exclude>
                         </excludes>
+                        <!-- Defaults for `mvn spring-boot:run`:
+                             - jdk.net.unixdomain.tmpdir: JDK 21 on Windows creates an AF_UNIX socket for NIO selector
+                               wakeup in the temp dir; on this machine that fails ("Unable to establish loopback
+                               connection") and embedded Tomcat cannot start. The module's target dir always works.
+                             - Heap caps so ~10 services fit in RAM together (uncapped JVMs crashed: hs_err_pid*.log). -->
+                        <jvmArguments>-Xms64m -Xmx300m -XX:MaxMetaspaceSize=180m -Xss384k -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Djdk.net.unixdomain.tmpdir=${project.build.directory}</jvmArguments>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.2.5</version>
+                    <configuration>
+                        <!-- Portable: resolves the local Maven repo of whoever runs the build (not a hardcoded user path) -->
+                        <argLine>"-javaagent:${settings.localRepository}/net/bytebuddy/byte-buddy-agent/${byte-buddy.version}/byte-buddy-agent-${byte-buddy.version}.jar" -XX:+EnableDynamicAgentLoading</argLine>
                     </configuration>
                 </plugin>
                 <plugin>

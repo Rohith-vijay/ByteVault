@@ -44,6 +44,8 @@ function startService(svc) {
   const child = spawn('java', [
     '-Xms48m',
     '-Xmx200m',
+    // JDK 21/Windows: NIO selector needs a writable AF_UNIX dir; default temp fails on this machine
+    `-Djdk.net.unixdomain.tmpdir=${require('path').join(__dirname, 'backend', 'discovery-server', 'target')}`,
     '-XX:MetaspaceSize=64m',
     '-XX:MaxMetaspaceSize=140m',
     '-Xss256k',
