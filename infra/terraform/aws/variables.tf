@@ -19,7 +19,7 @@ variable "root_volume_gb" {
 variable "repo_url" {
   description = "Public Git repository the instance clones and builds"
   type        = string
-  default     = "https://github.com/Rohith-vijay/SRProductManager.git"
+  default     = "https://github.com/Rohith-vijay/ByteVault.git"
 }
 
 variable "repo_branch" {

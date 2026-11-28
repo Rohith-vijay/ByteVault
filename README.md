@@ -1,6 +1,6 @@
 # ByteVault Media — Cloud-Native Digital Commerce Platform
 
-![CI](https://github.com/Rohith-vijay/SRProductManager/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Rohith-vijay/ByteVault/actions/workflows/ci.yml/badge.svg)
 
 ByteVault Media is an enterprise cloud-native microservices platform engineered for secure digital asset commerce. It features Domain-Driven Design (DDD), database-per-service isolation in PostgreSQL, synchronous OpenFeign communication with the Transactional Outbox Pattern, multi-vendor 90/10 royalty accounting, and pre-signed HMAC-SHA256 binary asset download streaming.
 
