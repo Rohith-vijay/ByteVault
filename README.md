@@ -4,6 +4,35 @@ ByteVault Media is an enterprise cloud-native microservices platform engineered 
 
 ---
 
+## At a glance
+
+A marketplace for digital products (e-books, SDKs, guides) built by a team of three as **14 Spring Boot services**: customers buy, pay through Razorpay, and get an entitlement-protected download.
+
+```mermaid
+flowchart LR
+  UI[React customer portal] --> GW[API Gateway<br/>JWT, routing]
+  GW --> ID[Identity]
+  GW --> PR[Product x2<br/>load-balanced]
+  GW --> CA[Cart]
+  GW --> OR[Order]
+  GW --> PA[Payment<br/>Razorpay verify]
+  OR -- outbox --> MQ[(RabbitMQ)]
+  MQ --> FU[Fulfillment]
+  MQ --> NO[Notification]
+  FU --> DL[HMAC-signed<br/>download link]
+  EU[Eureka] -. discovery .- GW
+```
+
+**The three hard problems it solves**
+
+1. **Never losing an order event.** The order service writes the event to an outbox table in the same transaction as the order; a publisher relays it to RabbitMQ and retries if the broker is down.
+2. **Never charging twice.** Payment and fulfillment handlers are idempotent, so the at-least-once delivery the outbox implies is safe.
+3. **Only buyers can download.** Fulfillment issues HMAC-SHA256 signed download links tied to the buyer's entitlement.
+
+Each service owns its own PostgreSQL database, and the stack passes 295 tests.
+
+---
+
 ## 1. Prerequisites
 
 Before starting the ByteVault Media platform, ensure the following tools are installed and available on your system `PATH`:
